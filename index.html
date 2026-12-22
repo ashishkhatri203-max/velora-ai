@@ -1,0 +1,315 @@
+ 
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#100b1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Velora AI</title>
+<link rel="manifest" href="/manifest.json">
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;
+background:#100b1c;
+color:#fff;
+font-family:system-ui,sans-serif;
+}
+header{
+padding:22px;
+background:linear-gradient(135deg,#26143e,#100b1c);
+border-bottom:1px solid #38274c;
+}
+h1{
+margin:0;
+letter-spacing:5px;
+color:#d5a5ff;
+font-size:28px;
+}
+.subtitle{
+color:#b4a6c7;
+font-size:12px;
+margin-top:8px;
+}
+main{
+max-width:700px;
+margin:auto;
+padding:16px;
+}
+h2{font-size:19px}
+.characters{
+display:grid;
+grid-template-columns:repeat(2,1fr);
+gap:12px;
+}
+.character{
+border:1px solid #49335e;
+background:linear-gradient(145deg,#38204e,#1a1228);
+border-radius:20px;
+padding:20px 12px;
+text-align:center;
+cursor:pointer;
+color:white;
+}
+.character.active{
+border:2px solid #c084fc;
+}
+.avatar{font-size:44px}
+.name{
+font-size:18px;
+font-weight:bold;
+margin:8px 0;
+}
+small{color:#c2afd8}
+#scene{
+width:100%;
+max-height:300px;
+object-fit:cover;
+border-radius:18px;
+margin-top:15px;
+}
+#chat{
+height:38vh;
+overflow-y:auto;
+padding:12px 0;
+}
+.msg{
+white-space:pre-wrap;
+overflow-wrap:anywhere;
+padding:13px;
+margin:10px 0;
+border-radius:16px;
+line-height:1.6;
+max-width:90%;
+}
+.ai{
+background:#261a37;
+border:1px solid #49335e;
+}
+.user{
+background:#7138a8;
+margin-left:auto;
+}
+form{
+display:flex;
+gap:8px;
+padding:12px 0;
+}
+input{
+width:100%;
+min-width:0;
+background:#20162f;
+border:1px solid #503967;
+border-radius:14px;
+padding:14px;
+color:white;
+font-size:16px;
+}
+button{
+border:0;
+border-radius:14px;
+background:linear-gradient(135deg,#a855f7,#db2777);
+color:white;
+padding:13px 18px;
+font-weight:bold;
+cursor:pointer;
+}
+button:disabled{opacity:.5}
+.tools{
+display:flex;
+gap:8px;
+flex-wrap:wrap;
+}
+.tools button{
+background:#30203f;
+font-size:12px;
+}
+#status{
+color:#c7addf;
+font-size:12px;
+min-height:20px;
+}
+</style>
+</head>
+<body>
+<header>
+<h1>VELORA AI</h1>
+<div class="subtitle">
+Your Story. Your World.
+</div>
+</header>
+<main>
+<h2>अपना किरदार चुनें</h2>
+<div class="characters" id="characters"></div>
+
+<img id="scene" hidden alt="Story scene">
+
+<h2 id="chatTitle">Story Chat</h2>
+<div class="tools">
+<button onclick="customCharacter()">Create Character</button>
+<button onclick="newStory()">New Story</button>
+<button onclick="generateScene()">Story Photo</button>
+</div>
+
+<div id="chat"></div>
+<div id="status"></div>
+
+<form id="chatForm">
+<input id="message" placeholder="अपनी कहानी आगे बढ़ाएँ..." autocomplete="off" maxlength="4000" required>
+<button id="send" type="submit">Send</button>
+</form>
+</main>
+
+<script>
+const characters = [
+{name:"प्रिया",icon:"🌷",bio:"Romantic & Caring"},
+{name:"मीरा",icon:"🌙",bio:"Mystery & Adventure"},
+{name:"रिया",icon:"✨",bio:"Playful & Friendly"},
+{name:"आरव",icon:"🎭",bio:"Charming & Confident"}
+];
+
+let character = "प्रिया";
+let history = [];
+let busy = false;
+
+const chat = document.getElementById("chat");
+const statusBox = document.getElementById("status");
+
+function save(){
+try{
+localStorage.setItem("velora_"+character,JSON.stringify(history));
+}catch(e){}
+}
+
+function addMessage(role,text){
+const div=document.createElement("div");
+div.className="msg "+(role==="user"?"user":"ai");
+div.textContent=text;
+chat.appendChild(div);
+chat.scrollTop=chat.scrollHeight;
+}
+
+function renderCharacters(){
+const box=document.getElementById("characters");
+box.replaceChildren();
+characters.forEach(c=>{
+const button=document.createElement("button");
+button.className="character"+(c.name===character?" active":"");
+const avatar=document.createElement("div");
+avatar.className="avatar";
+avatar.textContent=c.icon;
+const name=document.createElement("div");
+name.className="name";
+name.textContent=c.name;
+const bio=document.createElement("small");
+bio.textContent=c.bio;
+button.append(avatar,name,bio);
+button.onclick=()=>selectCharacter(c.name);
+box.appendChild(button);
+});
+}
+
+function selectCharacter(name){
+if(busy)return;
+character=name;
+document.getElementById("chatTitle").textContent=name+" • Story Chat";
+document.getElementById("scene").hidden=true;
+chat.replaceChildren();
+try{
+history=JSON.parse(localStorage.getItem("velora_"+name)||"[]");
+}catch(e){history=[]}
+renderCharacters();
+if(history.length){
+history.forEach(m=>addMessage(m.role,m.content));
+}else{
+addMessage("assistant","हेलो! मैं "+name+" हूँ। आज हम कौन-सी कहानी शुरू करें?");
+}
+}
+
+function customCharacter(){
+if(busy)return;
+const name=prompt("अपने किरदार का नाम लिखें:");
+if(!name||!name.trim())return;
+characters.push({
+name:name.trim().slice(0,30),
+icon:"💜",
+bio:"Custom Character"
+});
+selectCharacter(name.trim().slice(0,30));
+}
+
+function newStory(){
+if(busy)return;
+if(!confirm("इस किरदार की पुरानी चैट मिटाकर नई कहानी शुरू करें?"))return;
+history=[];
+save();
+selectCharacter(character);
+}
+
+document.getElementById("chatForm").onsubmit=async function(e){
+e.preventDefault();
+if(busy)return;
+const input=document.getElementById("message");
+const message=input.value.trim();
+if(!message)return;
+
+busy=true;
+document.getElementById("send").disabled=true;
+input.value="";
+addMessage("user",message);
+statusBox.textContent=character+" जवाब लिख रही/रहा है...";
+
+try{
+const response=await fetch("/api/chat",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({character,message,history:history.slice(-12)})
+});
+const data=await response.json();
+if(!response.ok||!data.reply){
+throw new Error(data.error||"AI connection failed");
+}
+history.push({role:"user",content:message});
+history.push({role:"assistant",content:data.reply});
+addMessage("assistant",data.reply);
+save();
+statusBox.textContent="";
+}catch(err){
+statusBox.textContent="AI connection error: "+err.message;
+input.value=message;
+}finally{
+busy=false;
+document.getElementById("send").disabled=false;
+}
+};
+
+async function generateScene(){
+if(busy)return;
+busy=true;
+statusBox.textContent="कहानी की तस्वीर बन रही है...";
+try{
+const response=await fetch("/api/image",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({character,history:history.slice(-6)})
+});
+const data=await response.json();
+if(!response.ok||!data.image)throw new Error(data.error||"Image unavailable");
+const scene=document.getElementById("scene");
+scene.src=data.image;
+scene.hidden=false;
+statusBox.textContent="";
+}catch(err){
+statusBox.textContent="Photo connection error: "+err.message;
+}finally{busy=false}
+}
+
+selectCharacter(character);
+
+if("serviceWorker" in navigator){
+navigator.serviceWorker.register("/sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
